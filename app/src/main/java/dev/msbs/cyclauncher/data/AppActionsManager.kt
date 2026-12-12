@@ -2,6 +2,7 @@ package dev.msbs.cyclauncher.data
 
 import dev.msbs.cyclauncher.R
 import dev.msbs.cyclauncher.model.AppInfo
+import dev.msbs.cyclauncher.model.FavoriteItem
 import dev.msbs.cyclauncher.model.Tag
 import dev.msbs.cyclauncher.utils.LocaleUtils
 import dev.msbs.cyclauncher.utils.getSafeStorageContext
@@ -26,6 +27,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
+private const val MAX_FAVORITES = 13
+
 /**
  * Manages persisted user actions: favorites, launch history, custom labels, custom character mappings, and tags.
  * File I/O and backup/export/import parsing are delegated to [LauncherBackupManager].
@@ -35,6 +38,7 @@ class AppActionsManager(context: Context) {
     private val prefs: SharedPreferences = this.context.getSharedPreferences("launcher_prefs", Context.MODE_PRIVATE)
     private val cachePrefs: SharedPreferences = this.context.getSharedPreferences("launcher_cache_prefs", Context.MODE_PRIVATE)
     private val backupManager = LauncherBackupManager(this.context, prefs)
+    internal val shortcuts = AppShortcuts(this.context)
     private val stateLock = Any()
     private val storageExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "AppActionsStorageThread").apply { isDaemon = true }
@@ -105,7 +109,7 @@ class AppActionsManager(context: Context) {
         }
     }
 
-    private val _favorites = MutableStateFlow<List<String>>(loadList("favorites").take(13))
+    private val _favorites = MutableStateFlow<List<String>>(loadList("favorites").take(MAX_FAVORITES))
     val favorites: StateFlow<List<String>> = _favorites
 
     private val _history = MutableStateFlow<List<String>>(loadList("history"))
@@ -126,18 +130,42 @@ class AppActionsManager(context: Context) {
     private val _customCharMappings = MutableStateFlow<Map<String, Char>>(loadCustomCharMappings())
     val customCharMappings: StateFlow<Map<String, Char>> = _customCharMappings
 
-    fun toggleFavorite(componentKey: String) {
+    /** Called serially on an IO dispatcher. Never hold the preferences lock during a system call. */
+    internal fun setShortcutFavorite(item: FavoriteItem.Shortcut, label: String, pinned: Boolean) {
+        if (isFavorite(item.key) == pinned) return
+        if (pinned && _favorites.value.size >= MAX_FAVORITES) {
+            showToast(context.getString(R.string.toast_favorites_limit))
+            return
+        }
+        val updated = shortcuts.setPinned(item, pinned)
+        if (!updated && pinned) {
+            showToast(context.getString(R.string.toast_shortcut_unavailable))
+            return
+        }
+        // A stale favorite must still be removable if the launcher loses the home role.
+        updateFavorite(item.key, label, pinned)
+        if (pinned && !isFavorite(item.key)) {
+            // Another favorite may have taken the last slot while Android processed the pin.
+            shortcuts.setPinned(item, false)
+        }
+    }
+
+    fun toggleFavorite(componentKey: String) = updateFavorite(componentKey, null, null)
+
+    private fun updateFavorite(componentKey: String, displayName: String?, desiredState: Boolean?) {
         val toastMsg: String = synchronized(stateLock) {
             var current = _favorites.value.toMutableList()
+            val isFavorite = componentKey in current
+            if (desiredState == isFavorite) return
             val isTag = componentKey.startsWith("tag:")
-            val label = if (isTag) {
+            val label = displayName ?: if (isTag) {
                 val tagId = componentKey.removePrefix("tag:")
                 _tags.value.find { it.id == tagId }?.name ?: "Tag"
             } else {
                 componentKey.substringBefore('/').substringAfterLast('.').replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             }
 
-            val msg = if (current.contains(componentKey)) {
+            val msg = if (isFavorite) {
                 current.remove(componentKey)
                 context.getString(R.string.toast_removed_from_favorites, label)
             } else {
@@ -148,13 +176,13 @@ class AppActionsManager(context: Context) {
                     } else true
                 }.toMutableList()
 
-                if (current.size >= 13) {
+                if (current.size >= MAX_FAVORITES) {
                     return@synchronized context.getString(R.string.toast_favorites_limit)
                 }
                 current.add(componentKey)
                 context.getString(R.string.toast_added_to_favorites, label)
             }
-            val capped = current.distinct().take(13)
+            val capped = current.distinct().take(MAX_FAVORITES)
             _favorites.value = capped
             saveListLocked("favorites", capped)
             msg
@@ -262,7 +290,7 @@ class AppActionsManager(context: Context) {
         synchronized(stateLock) {
             cachedAppUpdateTimes = null
             profileKeyMigrationV1Done = prefs.getBoolean("profile_key_migration_v1_done", false)
-            _favorites.value = loadList("favorites").take(13)
+            _favorites.value = loadList("favorites").take(MAX_FAVORITES)
             _history.value = loadList("history")
             _customLabels.value = loadMap("custom_labels")
             _tags.value = loadTags()
@@ -1003,12 +1031,12 @@ class AppActionsManager(context: Context) {
         synchronized(stateLock) {
             val current = _favorites.value.toMutableList()
             favoritesToImport.forEach { favKey ->
-                if (current.size >= 13) return@forEach
+                if (current.size >= MAX_FAVORITES) return@forEach
                 if (!current.contains(favKey)) {
                     current.add(favKey)
                 }
             }
-            val capped = current.distinct().take(13)
+            val capped = current.distinct().take(MAX_FAVORITES)
             _favorites.value = capped
             saveListLocked("favorites", capped)
         }
@@ -1188,7 +1216,7 @@ class AppActionsManager(context: Context) {
                         }
                     }
                 }
-                val cappedFavorites = resolvedFavorites.distinct().take(13)
+                val cappedFavorites = resolvedFavorites.distinct().take(MAX_FAVORITES)
                 if (cappedFavorites.isNotEmpty()) {
                     _favorites.value = cappedFavorites
                     saveListLocked("favorites", cappedFavorites)

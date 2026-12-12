@@ -569,6 +569,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 loadWidgetProviderMapFromCache()
                 bumpWidgetLockStateVersion()
                 actionsManager.reloadFromPrefs()
+                shortcuts.invalidateAll()
                 appColorManager.reloadFromPrefs()
                 val migratedLang = LocaleUtils.getPersistedLanguageCode(safeContext)
                 if (migratedLang.isNotBlank()) {
@@ -1066,6 +1067,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     val favorites: StateFlow<List<String>> = actionsManager.favorites
+    internal val shortcuts = actionsManager.shortcuts
+    private val shortcutWrites = Dispatchers.IO.limitedParallelism(1)
 
     val historyApps: StateFlow<List<AppInfo>> = combine(apps, actionsManager.history) { all, ids ->
         val appMap = all.associateBy { it.componentKey }
@@ -1565,8 +1568,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val orderedApps = orderTagApps(taggedApps, allTagOrders[tag.id])
                 FavoriteItem.TagFolder(tag, orderedApps)
             } else {
-                val app = appMap[id] ?: return@mapNotNull null
-                FavoriteItem.App(app)
+                appMap[id]?.let { FavoriteItem.App(it) } ?: FavoriteItem.Shortcut.fromKey(id, appMap)
             }
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -2130,6 +2132,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         actionsManager.toggleFavorite(componentKey)
     }
 
+    internal fun setShortcutFavorite(item: FavoriteItem.Shortcut, label: String, pinned: Boolean) {
+        viewModelScope.launch(shortcutWrites) {
+            actionsManager.setShortcutFavorite(item, label, pinned)
+        }
+    }
+
+    internal fun onShortcutsChanged(packageName: String, user: UserHandle) {
+        viewModelScope.launch { shortcuts.invalidate(packageName, user) }
+    }
+
+    /** Keep history keyed by the launching app and only count successful shortcut launches. */
+    internal fun openShortcut(app: AppInfo, id: String) {
+        viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { shortcuts.start(app, id) }) {
+                resetSearchFilters()
+                logAppLaunch(app.componentKey)
+                requestHistoryScrollToBottom()
+            } else {
+                Toast.makeText(getApplication(), R.string.toast_shortcut_unavailable, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     fun reorderFavorites(fromIndex: Int, toIndex: Int) {
         val items = favoriteItems.value
         if (fromIndex in items.indices && toIndex in items.indices && fromIndex != toIndex) {
@@ -2241,6 +2266,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             if (_isDefaultLauncher.value != isDefault) {
                 _isDefaultLauncher.value = isDefault
+                shortcuts.invalidateAll()
             }
             if (onResult != null) {
                 withContext(Dispatchers.Main) {

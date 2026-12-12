@@ -408,6 +408,7 @@
     <string name="toast_backup_exported">Copia de seguridad exportada (%1$d etiquetas, %2$d apps)</string>
     <string name="toast_exported_mappings">Exportados %1$d mapeos</string>
     <string name="toast_open_app_failed">No se pudo abrir la aplicación</string>
+    <string name="toast_shortcut_unavailable">Acceso directo no disponible</string>
     <string name="toast_open_profile_app_failed">No se pudo abrir la aplicación de perfil</string>
     <string name="toast_opening_uninstaller">Abriendo desinstalador…</string>
     <string name="toast_open_app_info_failed">No se pudo abrir la información de la aplicación</string>

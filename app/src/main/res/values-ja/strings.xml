@@ -409,6 +409,7 @@
     <string name="toast_backup_exported">バックアップをエクスポートしました（タグ：%1$d件、アプリ：%2$d件）</string>
     <string name="toast_exported_mappings">%1$d件のマッピングをエクスポートしました</string>
     <string name="toast_open_app_failed">アプリを開けませんでした</string>
+    <string name="toast_shortcut_unavailable">ショートカットを利用できません</string>
     <string name="toast_open_profile_app_failed">プロファイルアプリを開けませんでした</string>
     <string name="toast_opening_uninstaller">アンインストーラーを開いています…</string>
     <string name="toast_open_app_info_failed">アプリ情報を開けませんでした</string>

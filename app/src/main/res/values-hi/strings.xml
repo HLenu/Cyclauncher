@@ -409,6 +409,7 @@
     <string name="toast_backup_exported">बैकअप निर्यात किया गया (%1$d टैग, %2$d ऐप्स)</string>
     <string name="toast_exported_mappings">%1$d मैपिंग निर्यात की गईं</string>
     <string name="toast_open_app_failed">ऐप नहीं खोला जा सका</string>
+    <string name="toast_shortcut_unavailable">शॉर्टकट उपलब्ध नहीं है</string>
     <string name="toast_open_profile_app_failed">प्रोफ़ाइल ऐप नहीं खोला जा सका</string>
     <string name="toast_opening_uninstaller">अनइंस्टॉलर खोला जा रहा है…</string>
     <string name="toast_open_app_info_failed">ऐप जानकारी नहीं खोली जा सकी</string>

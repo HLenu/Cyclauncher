@@ -260,6 +260,13 @@ class MainActivity : ComponentActivity() {
                     clearWidgetPreviewBitmapCache()
                     viewModel.onPackageRemoved(packageName, user)
                 }
+                override fun onShortcutsChanged(
+                    packageName: String,
+                    shortcuts: List<android.content.pm.ShortcutInfo>,
+                    user: android.os.UserHandle
+                ) {
+                    viewModel.onShortcutsChanged(packageName, user)
+                }
                 override fun onPackagesAvailable(packageNames: Array<out String>, user: android.os.UserHandle, replacing: Boolean) {
                     if (user != android.os.Process.myUserHandle()) {
                         mainHandler.post { widgetUnlockGenerationState.intValue += 1 }
@@ -1635,9 +1642,18 @@ private fun ActiveLauncherDialogOverlays(
 
     showActionMenuFor?.let { app ->
         val componentKey = app.componentKey
+        val apps by viewModel.apps.collectAsState()
+        if (apps.none { it.componentKey == componentKey }) {
+            LaunchedEffect(componentKey) { onDismissActionMenu() }
+            return@let
+        }
+        val favorites by viewModel.favorites.collectAsState()
         AppActionMenu(
             app = app,
-            isFavorite = viewModel.isFavorite(componentKey),
+            favorites = favorites,
+            shortcuts = viewModel.shortcuts,
+            onOpenShortcut = { id -> viewModel.openShortcut(app, id) },
+            onPinShortcut = viewModel::setShortcutFavorite,
             offset = menuOffset,
             onDismiss = onDismissActionMenu,
             onToggleFavorite = { viewModel.toggleFavorite(componentKey) },

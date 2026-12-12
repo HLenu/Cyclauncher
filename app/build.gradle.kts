@@ -43,6 +43,10 @@ android {
         compose = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     androidResources {
         generateLocaleConfig = true
     }
@@ -77,4 +81,8 @@ dependencies {
 
     implementation(libs.coil.compose)
     implementation(libs.freedroidwarn)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation(libs.robolectric)
 }

@@ -1,6 +1,11 @@
 package dev.msbs.cyclauncher.ui.components
 
+import android.content.pm.ShortcutInfo
+import android.os.Build
+import androidx.annotation.RequiresApi
+import dev.msbs.cyclauncher.data.AppShortcuts
 import dev.msbs.cyclauncher.model.AppInfo
+import dev.msbs.cyclauncher.model.FavoriteItem
 import dev.msbs.cyclauncher.model.Tag
 import dev.msbs.cyclauncher.ui.theme.AccentColor
 import dev.msbs.cyclauncher.ui.theme.PopupTheme
@@ -38,6 +43,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,12 +53,15 @@ import androidx.compose.ui.window.PopupProperties
 import dev.msbs.cyclauncher.R
 
 /**
- * Context action menu for an application item (favorites, tags, rename, info, uninstall).
+ * Context actions and the selected app's published shortcuts.
  */
 @Composable
-fun AppActionMenu(
+internal fun AppActionMenu(
     app: AppInfo,
-    isFavorite: Boolean,
+    favorites: List<String>,
+    shortcuts: AppShortcuts,
+    onOpenShortcut: (String) -> Unit,
+    onPinShortcut: (FavoriteItem.Shortcut, String, Boolean) -> Unit,
     offset: Offset,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -63,12 +72,15 @@ fun AppActionMenu(
     accentColor: AccentColor = AccentColor.SKY,
     popupTheme: PopupTheme = PopupTheme.DARK
 ) {
+    val isFavorite = app.componentKey in favorites
+    val entries = rememberAppShortcuts(shortcuts, app)
     val menuWidth = 240.dp
-    val itemsCount = 5
+    val maxHeight = (LocalConfiguration.current.screenHeightDp.dp - 32.dp).coerceAtLeast(48.dp)
+    val shortcutHeight = if (entries.isEmpty()) 0 else 9 + entries.size * 48
     val popupOffset = rememberClampedPopupOffset(
         offset = offset,
         menuWidth = menuWidth,
-        menuHeight = (60 + itemsCount * 48).dp
+        menuHeight = minOf(maxHeight, (60 + 5 * 48 + shortcutHeight).dp)
     )
 
     Popup(
@@ -79,12 +91,13 @@ fun AppActionMenu(
         Box(
             modifier = Modifier
                 .width(menuWidth)
+                .heightIn(max = maxHeight)
                 .clip(RoundedCornerShape(16.dp))
                 .background(popupTheme.backgroundColor)
                 .border(1.dp, popupTheme.borderColor, RoundedCornerShape(16.dp))
                 .padding(vertical = 8.dp)
         ) {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -165,7 +178,71 @@ fun AppActionMenu(
                         onDismiss()
                     }
                 )
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && entries.isNotEmpty()) {
+                    HorizontalDivider(
+                        color = popupTheme.dividerColor,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                    entries.forEach { shortcut ->
+                        key(shortcut.id) {
+                            val item = remember(app) { FavoriteItem.Shortcut(app, shortcut.id) }
+                            ShortcutMenuItem(
+                                shortcut = shortcut,
+                                pinned = item.key in favorites,
+                                accentColor = accentColor,
+                                popupTheme = popupTheme,
+                                onOpen = {
+                                    onOpenShortcut(item.id)
+                                    onDismiss()
+                                },
+                                onPin = { onPinShortcut(item, shortcut.shortLabel.toString(), it) }
+                            )
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.N_MR1)
+@Composable
+private fun ShortcutMenuItem(
+    shortcut: ShortcutInfo,
+    pinned: Boolean,
+    accentColor: AccentColor,
+    popupTheme: PopupTheme,
+    onOpen: () -> Unit,
+    onPin: (Boolean) -> Unit
+) {
+    val label = shortcut.shortLabel.toString()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onOpen)
+                .padding(start = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ShortcutIcon(shortcut, Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = label,
+                color = popupTheme.contentColor,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        IconToggleButton(checked = pinned, onCheckedChange = onPin) {
+            val action = if (pinned) R.string.action_menu_remove_favorite else R.string.action_menu_add_favorite
+            Icon(
+                imageVector = if (pinned) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+                contentDescription = "${stringResource(action)}, $label",
+                tint = accentColor.color
+            )
         }
     }
 }

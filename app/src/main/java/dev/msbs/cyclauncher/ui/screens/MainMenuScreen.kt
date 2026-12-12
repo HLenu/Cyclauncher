@@ -1,6 +1,7 @@
 package dev.msbs.cyclauncher.ui.screens
 
 import dev.msbs.cyclauncher.LauncherViewModel
+import dev.msbs.cyclauncher.data.AppShortcuts
 import dev.msbs.cyclauncher.HandSide
 import dev.msbs.cyclauncher.model.AppInfo
 import dev.msbs.cyclauncher.model.FavoriteItem
@@ -10,6 +11,7 @@ import dev.msbs.cyclauncher.ui.theme.PrimaryTextColor
 import dev.msbs.cyclauncher.ui.theme.LocalShadowSettings
 import dev.msbs.cyclauncher.ui.components.AppListItemWithIcon
 import dev.msbs.cyclauncher.ui.components.AppIconItem
+import dev.msbs.cyclauncher.ui.components.ShortcutFavoriteIcon
 import dev.msbs.cyclauncher.ui.components.TagFolderIcon
 import dev.msbs.cyclauncher.ui.components.TagFolderActionMenu
 import dev.msbs.cyclauncher.ui.components.TagSectionActionMenu
@@ -403,6 +405,7 @@ fun MainMenuScreen(
                 FavoritesSection(
                     modifier = modifier,
                     favorites = favoriteItems,
+                    shortcuts = viewModel.shortcuts,
                     handSide = handSide,
                     accentColor = accentColor,
                     primaryTextColor = primaryTextColor,
@@ -415,7 +418,19 @@ fun MainMenuScreen(
                     },
                     onReorder = { from, to -> viewModel.reorderFavorites(from, to) },
                     onReorderKeys = { fromKey, toKey -> viewModel.reorderFavoritesByKeys(fromKey, toKey) },
-                    onToggleFavorite = { viewModel.toggleFavorite(it) },
+                    onRemoveFavorite = { item ->
+                        if (item is FavoriteItem.Shortcut) {
+                            viewModel.setShortcutFavorite(item, item.appInfo.label, false)
+                        } else {
+                            viewModel.toggleFavorite(item.key)
+                        }
+                    },
+                    onShortcutClick = { item ->
+                        if (!isActionMenuOpen) {
+                            markItemAction()
+                            viewModel.openShortcut(item.appInfo, item.id)
+                        }
+                    },
                     onAppClick = handleAppClick,
                     onAppLongClick = handleAppLongClick,
                     onTagFolderClick = handleTagFolderClick,
@@ -1561,6 +1576,7 @@ private fun ColumnScope.HistoryContentBlock(
 private fun FavoritesSection(
     modifier: Modifier,
     favorites: List<FavoriteItem>,
+    shortcuts: AppShortcuts,
     handSide: HandSide,
     accentColor: AccentColor,
     primaryTextColor: PrimaryTextColor,
@@ -1569,7 +1585,8 @@ private fun FavoritesSection(
     setReorderMode: (Boolean) -> Unit,
     onReorder: (Int, Int) -> Unit,
     onReorderKeys: ((String, String) -> Unit)? = null,
-    onToggleFavorite: (String) -> Unit,
+    onRemoveFavorite: (FavoriteItem) -> Unit,
+    onShortcutClick: (FavoriteItem.Shortcut) -> Unit,
     onAppClick: (String) -> Unit,
     onAppLongClick: (AppInfo, Offset) -> Unit,
     onTagFolderClick: (Tag, List<AppInfo>, Offset) -> Unit,
@@ -2017,6 +2034,17 @@ private fun FavoritesSection(
                                     }
                                 }
 
+                                is FavoriteItem.Shortcut -> {
+                                    ShortcutFavoriteIcon(
+                                        item = item,
+                                        shortcuts = shortcuts,
+                                        isReorderMode = isReorderMode,
+                                        colorFilter = favoriteColorFilter,
+                                        onClick = { onShortcutClick(item) },
+                                        onLongClick = { offset -> onAppLongClick(item.appInfo, offset) }
+                                    )
+                                }
+
                                 is FavoriteItem.TagFolder -> {
                                     var folderPosition by remember { mutableStateOf(Offset.Zero) }
                                     val currentTagItem by rememberUpdatedState(item)
@@ -2064,7 +2092,7 @@ private fun FavoritesSection(
                         if (isReorderMode) {
                             val minusOffset = if (showMinusOnLeft) (-48).dp else 48.dp
                             IconButton(
-                                onClick = { onToggleFavorite(itemKey) },
+                                onClick = { onRemoveFavorite(item) },
                                 modifier = Modifier
                                     .offset(x = minusOffset)
                                     .size(32.dp)

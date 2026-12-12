@@ -408,6 +408,7 @@
     <string name="toast_backup_exported">备份已导出（%1$d 个标签，%2$d 个应用）</string>
     <string name="toast_exported_mappings">已导出 %1$d 条映射规则</string>
     <string name="toast_open_app_failed">无法打开应用</string>
+    <string name="toast_shortcut_unavailable">快捷方式不可用</string>
     <string name="toast_open_profile_app_failed">无法打开工作/隐私资料应用</string>
     <string name="toast_opening_uninstaller">正在打开卸载程序…</string>
     <string name="toast_open_app_info_failed">无法打开应用信息</string>
